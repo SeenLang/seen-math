@@ -1,0 +1,133 @@
+// seen_math.color — RGBA color type
+
+class Color {
+    var r: Float
+    var g: Float
+    var b: Float
+    var a: Float
+
+    static fun rgba(r: Float, g: Float, b: Float, a: Float) r: Color {
+        return Color { r: r, g: g, b: b, a: a }
+    }
+
+    static fun rgb(r: Float, g: Float, b: Float) r: Color {
+        return Color { r: r, g: g, b: b, a: 1.0 }
+    }
+
+    static fun white() r: Color {
+        return Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
+    }
+
+    static fun black() r: Color {
+        return Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    }
+
+    static fun red() r: Color {
+        return Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }
+    }
+
+    static fun green() r: Color {
+        return Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 }
+    }
+
+    static fun blue() r: Color {
+        return Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }
+    }
+
+    static fun cornflowerBlue() r: Color {
+        return Color { r: 0.392, g: 0.584, b: 0.929, a: 1.0 }
+    }
+
+    static fun fromHex(hex: Int) r: Color {
+        let ri = (hex / 65536) & 255
+        let gi = (hex / 256) & 255
+        let bi = hex & 255
+        return Color {
+            r: ri.toFloat() / 255.0,
+            g: gi.toFloat() / 255.0,
+            b: bi.toFloat() / 255.0,
+            a: 1.0
+        }
+    }
+
+    fun toVec4() r: Vec4 {
+        return Vec4 { x: this.r, y: this.g, z: this.b, w: this.a }
+    }
+
+    fun lerp(other: Color, t: Float) r: Color {
+        return Color {
+            r: this.r + (other.r - this.r) * t,
+            g: this.g + (other.g - this.g) * t,
+            b: this.b + (other.b - this.b) * t,
+            a: this.a + (other.a - this.a) * t
+        }
+    }
+
+    fun toSRGB() r: Color {
+        return Color {
+            r: color_linearToSRGB(this.r),
+            g: color_linearToSRGB(this.g),
+            b: color_linearToSRGB(this.b),
+            a: this.a
+        }
+    }
+
+    fun toLinear() r: Color {
+        return Color {
+            r: color_srgbToLinear(this.r),
+            g: color_srgbToLinear(this.g),
+            b: color_srgbToLinear(this.b),
+            a: this.a
+        }
+    }
+}
+
+class Vec4 {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+}
+
+fun color_linearToSRGB(c: Float) r: Float {
+    if c <= 0.0031308 {
+        return c * 12.92
+    }
+    return 1.055 * color_pow(c, 1.0 / 2.4) - 0.055
+}
+
+fun color_srgbToLinear(c: Float) r: Float {
+    if c <= 0.04045 {
+        return c / 12.92
+    }
+    return color_pow((c + 0.055) / 1.055, 2.4)
+}
+
+fun color_pow(base: Float, exp: Float) r: Float {
+    if base <= 0.0 {
+        return 0.0
+    }
+    return color_exp(exp * color_ln(base))
+}
+
+fun color_exp(value: Float) r: Float {
+    var term = 1.0
+    var result = 1.0
+    for n in 1..20 {
+        term = term * value / n.toFloat()
+        result = result + term
+    }
+    return result
+}
+
+fun color_ln(value: Float) r: Float {
+    if value <= 0.0 {
+        return 0.0
+    }
+    var guess = 0.0
+    for i in 0..32 {
+        let e = color_exp(guess)
+        guess = guess + (value - e) / e
+    }
+    return guess
+}

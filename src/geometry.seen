@@ -1,0 +1,340 @@
+// seen_math.geometry — AABB, Ray, Plane, Frustum, Sphere
+
+class AABB {
+    var min: Vec3
+    var max: Vec3
+
+    static fun new(min: Vec3, max: Vec3) r: AABB {
+        return AABB { min: min, max: max }
+    }
+
+    static fun fromCenterExtents(center: Vec3, extents: Vec3) r: AABB {
+        return AABB {
+            min: Vec3 { x: center.x - extents.x, y: center.y - extents.y, z: center.z - extents.z },
+            max: Vec3 { x: center.x + extents.x, y: center.y + extents.y, z: center.z + extents.z }
+        }
+    }
+
+    fun center() r: Vec3 {
+        return Vec3 {
+            x: (this.min.x + this.max.x) * 0.5,
+            y: (this.min.y + this.max.y) * 0.5,
+            z: (this.min.z + this.max.z) * 0.5
+        }
+    }
+
+    fun extents() r: Vec3 {
+        return Vec3 {
+            x: (this.max.x - this.min.x) * 0.5,
+            y: (this.max.y - this.min.y) * 0.5,
+            z: (this.max.z - this.min.z) * 0.5
+        }
+    }
+
+    fun contains(point: Vec3) r: Bool {
+        if point.x < this.min.x or point.x > this.max.x { return false }
+        if point.y < this.min.y or point.y > this.max.y { return false }
+        if point.z < this.min.z or point.z > this.max.z { return false }
+        return true
+    }
+
+    fun intersects(other: AABB) r: Bool {
+        if this.max.x < other.min.x or this.min.x > other.max.x { return false }
+        if this.max.y < other.min.y or this.min.y > other.max.y { return false }
+        if this.max.z < other.min.z or this.min.z > other.max.z { return false }
+        return true
+    }
+
+    fun expand(point: Vec3) r: AABB {
+        var mnx = this.min.x
+        if point.x < mnx { mnx = point.x }
+        var mny = this.min.y
+        if point.y < mny { mny = point.y }
+        var mnz = this.min.z
+        if point.z < mnz { mnz = point.z }
+        var mxx = this.max.x
+        if point.x > mxx { mxx = point.x }
+        var mxy = this.max.y
+        if point.y > mxy { mxy = point.y }
+        var mxz = this.max.z
+        if point.z > mxz { mxz = point.z }
+        return AABB {
+            min: Vec3 { x: mnx, y: mny, z: mnz },
+            max: Vec3 { x: mxx, y: mxy, z: mxz }
+        }
+    }
+}
+
+class Ray {
+    var origin: Vec3
+    var direction: Vec3
+
+    static fun new(origin: Vec3, direction: Vec3) r: Ray {
+        return Ray { origin: origin, direction: direction }
+    }
+
+    fun pointAt(t: Float) r: Vec3 {
+        return Vec3 {
+            x: this.origin.x + this.direction.x * t,
+            y: this.origin.y + this.direction.y * t,
+            z: this.origin.z + this.direction.z * t
+        }
+    }
+
+    fun intersectsAABB(aabb: AABB) r: Float {
+        // Slab method — returns t of intersection or -1.0
+        var tmin = -999999999.0
+        var tmax = 999999999.0
+
+        // X slab
+        if this.direction.x > 0.000001 or this.direction.x < -0.000001 {
+            let invD = 1.0 / this.direction.x
+            var t0 = (aabb.min.x - this.origin.x) * invD
+            var t1 = (aabb.max.x - this.origin.x) * invD
+            if invD < 0.0 {
+                let tmp = t0
+                t0 = t1
+                t1 = tmp
+            }
+            if t0 > tmin { tmin = t0 }
+            if t1 < tmax { tmax = t1 }
+            if tmax < tmin { return -1.0 }
+        } else {
+            if this.origin.x < aabb.min.x or this.origin.x > aabb.max.x {
+                return -1.0
+            }
+        }
+
+        // Y slab
+        if this.direction.y > 0.000001 or this.direction.y < -0.000001 {
+            let invD = 1.0 / this.direction.y
+            var t0 = (aabb.min.y - this.origin.y) * invD
+            var t1 = (aabb.max.y - this.origin.y) * invD
+            if invD < 0.0 {
+                let tmp = t0
+                t0 = t1
+                t1 = tmp
+            }
+            if t0 > tmin { tmin = t0 }
+            if t1 < tmax { tmax = t1 }
+            if tmax < tmin { return -1.0 }
+        } else {
+            if this.origin.y < aabb.min.y or this.origin.y > aabb.max.y {
+                return -1.0
+            }
+        }
+
+        // Z slab
+        if this.direction.z > 0.000001 or this.direction.z < -0.000001 {
+            let invD = 1.0 / this.direction.z
+            var t0 = (aabb.min.z - this.origin.z) * invD
+            var t1 = (aabb.max.z - this.origin.z) * invD
+            if invD < 0.0 {
+                let tmp = t0
+                t0 = t1
+                t1 = tmp
+            }
+            if t0 > tmin { tmin = t0 }
+            if t1 < tmax { tmax = t1 }
+            if tmax < tmin { return -1.0 }
+        } else {
+            if this.origin.z < aabb.min.z or this.origin.z > aabb.max.z {
+                return -1.0
+            }
+        }
+
+        if tmin < 0.0 { return tmax }
+        return tmin
+    }
+}
+
+class Plane {
+    var normal: Vec3
+    var distance: Float
+
+    static fun new(normal: Vec3, distance: Float) r: Plane {
+        return Plane { normal: normal, distance: distance }
+    }
+
+    static fun fromPoints(a: Vec3, b: Vec3, c: Vec3) r: Plane {
+        let e1x = b.x - a.x
+        let e1y = b.y - a.y
+        let e1z = b.z - a.z
+        let e2x = c.x - a.x
+        let e2y = c.y - a.y
+        let e2z = c.z - a.z
+        var nx = e1y * e2z - e1z * e2y
+        var ny = e1z * e2x - e1x * e2z
+        var nz = e1x * e2y - e1y * e2x
+        let len = geom_sqrt(nx * nx + ny * ny + nz * nz)
+        if len > 0.000001 {
+            let inv = 1.0 / len
+            nx = nx * inv
+            ny = ny * inv
+            nz = nz * inv
+        }
+        let d = -(nx * a.x + ny * a.y + nz * a.z)
+        return Plane { normal: Vec3 { x: nx, y: ny, z: nz }, distance: d }
+    }
+
+    fun distanceToPoint(point: Vec3) r: Float {
+        return this.normal.x * point.x + this.normal.y * point.y + this.normal.z * point.z + this.distance
+    }
+}
+
+class Frustum {
+    var planes: Array<Plane>
+
+    static fun fromViewProjection(vp: Mat4) r: Frustum {
+        var planes = Array<Plane>()
+        // Left
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(3, 0) + vp.get(0, 0),
+                y: vp.get(3, 1) + vp.get(0, 1),
+                z: vp.get(3, 2) + vp.get(0, 2)
+            },
+            distance: vp.get(3, 3) + vp.get(0, 3)
+        })
+        // Right
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(3, 0) - vp.get(0, 0),
+                y: vp.get(3, 1) - vp.get(0, 1),
+                z: vp.get(3, 2) - vp.get(0, 2)
+            },
+            distance: vp.get(3, 3) - vp.get(0, 3)
+        })
+        // Bottom
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(3, 0) + vp.get(1, 0),
+                y: vp.get(3, 1) + vp.get(1, 1),
+                z: vp.get(3, 2) + vp.get(1, 2)
+            },
+            distance: vp.get(3, 3) + vp.get(1, 3)
+        })
+        // Top
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(3, 0) - vp.get(1, 0),
+                y: vp.get(3, 1) - vp.get(1, 1),
+                z: vp.get(3, 2) - vp.get(1, 2)
+            },
+            distance: vp.get(3, 3) - vp.get(1, 3)
+        })
+        // Near
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(2, 0),
+                y: vp.get(2, 1),
+                z: vp.get(2, 2)
+            },
+            distance: vp.get(2, 3)
+        })
+        // Far
+        planes.push(Plane {
+            normal: Vec3 {
+                x: vp.get(3, 0) - vp.get(2, 0),
+                y: vp.get(3, 1) - vp.get(2, 1),
+                z: vp.get(3, 2) - vp.get(2, 2)
+            },
+            distance: vp.get(3, 3) - vp.get(2, 3)
+        })
+
+        // Normalize all planes
+        for i in 0..6 {
+            var p = planes.get(i)
+            let len = geom_sqrt(p.normal.x * p.normal.x + p.normal.y * p.normal.y + p.normal.z * p.normal.z)
+            if len > 0.000001 {
+                let inv = 1.0 / len
+                planes.set(i, Plane {
+                    normal: Vec3 { x: p.normal.x * inv, y: p.normal.y * inv, z: p.normal.z * inv },
+                    distance: p.distance * inv
+                })
+            }
+        }
+        return Frustum { planes: planes }
+    }
+
+    fun containsPoint(point: Vec3) r: Bool {
+        for i in 0..6 {
+            let p = this.planes.get(i)
+            let d = p.normal.x * point.x + p.normal.y * point.y + p.normal.z * point.z + p.distance
+            if d < 0.0 { return false }
+        }
+        return true
+    }
+
+    fun intersectsAABB(aabb: AABB) r: Bool {
+        for i in 0..6 {
+            let p = this.planes.get(i)
+            // Find the positive vertex (closest to plane normal)
+            var px = aabb.min.x
+            if p.normal.x >= 0.0 { px = aabb.max.x }
+            var py = aabb.min.y
+            if p.normal.y >= 0.0 { py = aabb.max.y }
+            var pz = aabb.min.z
+            if p.normal.z >= 0.0 { pz = aabb.max.z }
+            let d = p.normal.x * px + p.normal.y * py + p.normal.z * pz + p.distance
+            if d < 0.0 { return false }
+        }
+        return true
+    }
+}
+
+class Sphere {
+    var center: Vec3
+    var radius: Float
+
+    static fun new(center: Vec3, radius: Float) r: Sphere {
+        return Sphere { center: center, radius: radius }
+    }
+
+    fun containsPoint(point: Vec3) r: Bool {
+        let dx = point.x - this.center.x
+        let dy = point.y - this.center.y
+        let dz = point.z - this.center.z
+        return (dx * dx + dy * dy + dz * dz) <= (this.radius * this.radius)
+    }
+
+    fun intersectsAABB(aabb: AABB) r: Bool {
+        // Find closest point on AABB to sphere center
+        var cx = this.center.x
+        if cx < aabb.min.x { cx = aabb.min.x }
+        if cx > aabb.max.x { cx = aabb.max.x }
+        var cy = this.center.y
+        if cy < aabb.min.y { cy = aabb.min.y }
+        if cy > aabb.max.y { cy = aabb.max.y }
+        var cz = this.center.z
+        if cz < aabb.min.z { cz = aabb.min.z }
+        if cz > aabb.max.z { cz = aabb.max.z }
+        let dx = cx - this.center.x
+        let dy = cy - this.center.y
+        let dz = cz - this.center.z
+        return (dx * dx + dy * dy + dz * dz) <= (this.radius * this.radius)
+    }
+}
+
+class Vec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+}
+
+class Mat4 {
+    var m: Array<Float>
+
+    fun get(row: Int, col: Int) r: Float {
+        return this.m.get(col * 4 + row)
+    }
+}
+
+fun geom_sqrt(value: Float) r: Float {
+    if value <= 0.0 { return 0.0 }
+    var guess = value
+    for i in 0..24 {
+        guess = 0.5 * (guess + value / guess)
+    }
+    return guess
+}

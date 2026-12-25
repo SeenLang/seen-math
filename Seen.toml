@@ -1,0 +1,24 @@
+manifest-version = 1
+
+[project]
+name = "seen_math"
+version = "0.1.0"
+language = "en"
+description = "Math runtime helpers for Seen applications"
+modules = [
+    "src/runtime.seen"
+]
+license = "Apache-2.0"
+repository = "https://github.com/SeenLang/seen-math"
+edition = "2025"
+
+[package]
+identity = "seen/math"
+visibility = "public"
+include = ["src/**/*.seen", "README.md", "LICENSE"]
+assets = []
+capabilities = ["ffi"]
+
+[dependencies]
+
+[native.dependencies]

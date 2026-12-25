@@ -1,0 +1,296 @@
+// seen_math.transform — 3D transform (position + rotation + scale)
+
+class Transform {
+    var position: Vec3
+    var rotation: Quat
+    var localScale: Vec3
+
+    static fun identity() r: Transform {
+        return Transform {
+            position: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+            localScale: Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+        }
+    }
+
+    static fun fromPosition(pos: Vec3) r: Transform {
+        return Transform {
+            position: pos,
+            rotation: Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+            localScale: Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+        }
+    }
+
+    fun toMat4() r: Mat4 {
+        // T * R * S
+        let rot = this.rotation.toMat4()
+        // Apply scale to rotation columns
+        var result = Mat4.identity()
+        result.set(0, 0, rot.get(0, 0) * this.localScale.x)
+        result.set(1, 0, rot.get(1, 0) * this.localScale.x)
+        result.set(2, 0, rot.get(2, 0) * this.localScale.x)
+        result.set(0, 1, rot.get(0, 1) * this.localScale.y)
+        result.set(1, 1, rot.get(1, 1) * this.localScale.y)
+        result.set(2, 1, rot.get(2, 1) * this.localScale.y)
+        result.set(0, 2, rot.get(0, 2) * this.localScale.z)
+        result.set(1, 2, rot.get(1, 2) * this.localScale.z)
+        result.set(2, 2, rot.get(2, 2) * this.localScale.z)
+        result.set(0, 3, this.position.x)
+        result.set(1, 3, this.position.y)
+        result.set(2, 3, this.position.z)
+        return result
+    }
+
+    fun forward() r: Vec3 {
+        return this.rotation.rotateVec3(Vec3 { x: 0.0, y: 0.0, z: -1.0 })
+    }
+
+    fun right() r: Vec3 {
+        return this.rotation.rotateVec3(Vec3 { x: 1.0, y: 0.0, z: 0.0 })
+    }
+
+    fun up() r: Vec3 {
+        return this.rotation.rotateVec3(Vec3 { x: 0.0, y: 1.0, z: 0.0 })
+    }
+
+    fun translate(offset: Vec3) {
+        this.position = Vec3 {
+            x: this.position.x + offset.x,
+            y: this.position.y + offset.y,
+            z: this.position.z + offset.z
+        }
+    }
+
+    fun rotate(axis: Vec3, radians: Float) {
+        let q = Quat.fromAxisAngle(axis, radians)
+        this.rotation = q.mul(this.rotation).normalize()
+    }
+
+    fun lookAt(target: Vec3, worldUp: Vec3) {
+        let fwd = Vec3 {
+            x: target.x - this.position.x,
+            y: target.y - this.position.y,
+            z: target.z - this.position.z
+        }
+        let fLen = transform_sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z)
+        if fLen < 0.000001 {
+            return
+        }
+        let invF = 1.0 / fLen
+        let fx = fwd.x * invF
+        let fy = fwd.y * invF
+        let fz = fwd.z * invF
+
+        var rx = fy * worldUp.z - fz * worldUp.y
+        var ry = fz * worldUp.x - fx * worldUp.z
+        var rz = fx * worldUp.y - fy * worldUp.x
+        let rLen = transform_sqrt(rx * rx + ry * ry + rz * rz)
+        if rLen > 0.000001 {
+            let invR = 1.0 / rLen
+            rx = rx * invR
+            ry = ry * invR
+            rz = rz * invR
+        }
+
+        let ux = ry * fz - rz * fy
+        let uy = rz * fx - rx * fz
+        let uz = rx * fy - ry * fx
+
+        // Build rotation matrix and extract quaternion
+        let m00 = rx
+        let m01 = ux
+        let m02 = -fx
+        let m10 = ry
+        let m11 = uy
+        let m12 = -fy
+        let m20 = rz
+        let m21 = uz
+        let m22 = -fz
+
+        let trace = m00 + m11 + m22
+        if trace > 0.0 {
+            let s = 0.5 / transform_sqrt(trace + 1.0)
+            this.rotation = Quat {
+                w: 0.25 / s,
+                x: (m21 - m12) * s,
+                y: (m02 - m20) * s,
+                z: (m10 - m01) * s
+            }
+        } else {
+            if m00 > m11 and m00 > m22 {
+                let s = 2.0 * transform_sqrt(1.0 + m00 - m11 - m22)
+                this.rotation = Quat {
+                    w: (m21 - m12) / s,
+                    x: 0.25 * s,
+                    y: (m01 + m10) / s,
+                    z: (m02 + m20) / s
+                }
+            } else {
+                if m11 > m22 {
+                    let s = 2.0 * transform_sqrt(1.0 + m11 - m00 - m22)
+                    this.rotation = Quat {
+                        w: (m02 - m20) / s,
+                        x: (m01 + m10) / s,
+                        y: 0.25 * s,
+                        z: (m12 + m21) / s
+                    }
+                } else {
+                    let s = 2.0 * transform_sqrt(1.0 + m22 - m00 - m11)
+                    this.rotation = Quat {
+                        w: (m10 - m01) / s,
+                        x: (m02 + m20) / s,
+                        y: (m12 + m21) / s,
+                        z: 0.25 * s
+                    }
+                }
+            }
+        }
+        this.rotation = this.rotation.normalize()
+    }
+}
+
+class Vec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+}
+
+class Quat {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+
+    static fun fromAxisAngle(axis: Vec3, radians: Float) r: Quat {
+        let half = radians * 0.5
+        let s = quat_sin(half)
+        let c = quat_cos(half)
+        let len = transform_sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+        if len < 0.000001 {
+            return Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+        }
+        let inv = 1.0 / len
+        return Quat { x: axis.x * inv * s, y: axis.y * inv * s, z: axis.z * inv * s, w: c }
+    }
+
+    fun mul(other: Quat) r: Quat {
+        return Quat {
+            x: this.w * other.x + this.x * other.w + this.y * other.z - this.z * other.y,
+            y: this.w * other.y - this.x * other.z + this.y * other.w + this.z * other.x,
+            z: this.w * other.z + this.x * other.y - this.y * other.x + this.z * other.w,
+            w: this.w * other.w - this.x * other.x - this.y * other.y - this.z * other.z
+        }
+    }
+
+    fun normalize() r: Quat {
+        let lenSq = this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w
+        if lenSq < 0.000001 {
+            return Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+        }
+        let inv = 1.0 / transform_sqrt(lenSq)
+        return Quat { x: this.x * inv, y: this.y * inv, z: this.z * inv, w: this.w * inv }
+    }
+
+    fun rotateVec3(v: Vec3) r: Vec3 {
+        let tx = 2.0 * (this.y * v.z - this.z * v.y)
+        let ty = 2.0 * (this.z * v.x - this.x * v.z)
+        let tz = 2.0 * (this.x * v.y - this.y * v.x)
+        return Vec3 {
+            x: v.x + this.w * tx + (this.y * tz - this.z * ty),
+            y: v.y + this.w * ty + (this.z * tx - this.x * tz),
+            z: v.z + this.w * tz + (this.x * ty - this.y * tx)
+        }
+    }
+
+    fun toMat4() r: Mat4 {
+        let xx = this.x * this.x
+        let yy = this.y * this.y
+        let zz = this.z * this.z
+        let xy = this.x * this.y
+        let xz = this.x * this.z
+        let yz = this.y * this.z
+        let wx = this.w * this.x
+        let wy = this.w * this.y
+        let wz = this.w * this.z
+        var result = Mat4.identity()
+        result.set(0, 0, 1.0 - 2.0 * (yy + zz))
+        result.set(0, 1, 2.0 * (xy - wz))
+        result.set(0, 2, 2.0 * (xz + wy))
+        result.set(1, 0, 2.0 * (xy + wz))
+        result.set(1, 1, 1.0 - 2.0 * (xx + zz))
+        result.set(1, 2, 2.0 * (yz - wx))
+        result.set(2, 0, 2.0 * (xz - wy))
+        result.set(2, 1, 2.0 * (yz + wx))
+        result.set(2, 2, 1.0 - 2.0 * (xx + yy))
+        return result
+    }
+}
+
+class Mat4 {
+    var m: Array<Float>
+
+    static fun identity() r: Mat4 {
+        var data = Array<Float>()
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        return Mat4 { m: data }
+    }
+
+    fun get(row: Int, col: Int) r: Float {
+        return this.m.get(col * 4 + row)
+    }
+
+    fun set(row: Int, col: Int, value: Float) {
+        this.m.set(col * 4 + row, value)
+    }
+}
+
+fun transform_sqrt(value: Float) r: Float {
+    if value <= 0.0 { return 0.0 }
+    var guess = value
+    for i in 0..24 {
+        guess = 0.5 * (guess + value / guess)
+    }
+    return guess
+}
+
+fun quat_sin(radians: Float) r: Float {
+    let pi = 3.14159265358979323846
+    let tau = 6.28318530717958647692
+    var angle = radians
+    while angle > pi { angle = angle - tau }
+    while angle < -pi { angle = angle + tau }
+    let x2 = angle * angle
+    let x3 = angle * x2
+    let x5 = x3 * x2
+    let x7 = x5 * x2
+    let x9 = x7 * x2
+    return angle - (x3 / 6.0) + (x5 / 120.0) - (x7 / 5040.0) + (x9 / 362880.0)
+}
+
+fun quat_cos(radians: Float) r: Float {
+    let pi = 3.14159265358979323846
+    let tau = 6.28318530717958647692
+    var angle = radians
+    while angle > pi { angle = angle - tau }
+    while angle < -pi { angle = angle + tau }
+    let x2 = angle * angle
+    let x4 = x2 * x2
+    let x6 = x4 * x2
+    let x8 = x4 * x4
+    return 1.0 - (x2 / 2.0) + (x4 / 24.0) - (x6 / 720.0) + (x8 / 40320.0)
+}

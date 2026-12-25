@@ -1,0 +1,26 @@
+// Shared math intrinsics backed by the Seen runtime/compiler builtins.
+
+extern fun __Sin(x: Float) r: Float
+extern fun __Cos(x: Float) r: Float
+extern fun __Tan(x: Float) r: Float
+extern fun __Sqrt(x: Float) r: Float
+
+fun seen_sin(x: Float) r: Float {
+    return __Sin(x)
+}
+
+fun seen_cos(x: Float) r: Float {
+    return __Cos(x)
+}
+
+fun seen_tan(x: Float) r: Float {
+    return __Tan(x)
+}
+
+fun seen_sqrt(x: Float) r: Float {
+    return __Sqrt(x)
+}
+
+fun seen_math_sqrt(x: Float) r: Float {
+    return seen_sqrt(x)
+}

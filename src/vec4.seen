@@ -1,0 +1,67 @@
+// seen_math.vec4 — 4D vector type
+
+class Vec4 {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+
+    static fun new(x: Float, y: Float, z: Float, w: Float) r: Vec4 {
+        return Vec4 { x: x, y: y, z: z, w: w }
+    }
+
+    static fun fromVec3(v: Vec3, w: Float) r: Vec4 {
+        return Vec4 { x: v.x, y: v.y, z: v.z, w: w }
+    }
+
+    fun toVec3() r: Vec3 {
+        return Vec3 { x: this.x, y: this.y, z: this.z }
+    }
+
+    fun xyz() r: Vec3 {
+        return Vec3 { x: this.x, y: this.y, z: this.z }
+    }
+
+    fun dot(other: Vec4) r: Float {
+        return this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w
+    }
+
+    fun scale(s: Float) r: Vec4 {
+        return Vec4 { x: this.x * s, y: this.y * s, z: this.z * s, w: this.w * s }
+    }
+
+    fun add(other: Vec4) r: Vec4 {
+        return Vec4 { x: this.x + other.x, y: this.y + other.y, z: this.z + other.z, w: this.w + other.w }
+    }
+
+    fun sub(other: Vec4) r: Vec4 {
+        return Vec4 { x: this.x - other.x, y: this.y - other.y, z: this.z - other.z, w: this.w - other.w }
+    }
+
+    fun normalize() r: Vec4 {
+        let lenSq = this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w
+        if lenSq < 0.000001 {
+            return Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }
+        }
+        let len = vec4_sqrt(lenSq)
+        let inv = 1.0 / len
+        return Vec4 { x: this.x * inv, y: this.y * inv, z: this.z * inv, w: this.w * inv }
+    }
+}
+
+class Vec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+}
+
+fun vec4_sqrt(value: Float) r: Float {
+    if value <= 0.0 {
+        return 0.0
+    }
+    var guess = value
+    for i in 0..24 {
+        guess = 0.5 * (guess + value / guess)
+    }
+    return guess
+}

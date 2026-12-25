@@ -1,0 +1,282 @@
+// seen_math.quat — Quaternion for 3D rotations
+
+class Quat {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+
+    static fun identity() r: Quat {
+        return Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+    }
+
+    static fun fromAxisAngle(axis: Vec3, radians: Float) r: Quat {
+        let half = radians * 0.5
+        let s = quat_sin(half)
+        let c = quat_cos(half)
+        let len = quat_sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+        if len < 0.000001 {
+            return Quat.identity()
+        }
+        let inv = 1.0 / len
+        return Quat {
+            x: axis.x * inv * s,
+            y: axis.y * inv * s,
+            z: axis.z * inv * s,
+            w: c
+        }
+    }
+
+    static fun fromEuler(pitch: Float, yaw: Float, roll: Float) r: Quat {
+        let hp = pitch * 0.5
+        let hy = yaw * 0.5
+        let hr = roll * 0.5
+        let sp = quat_sin(hp)
+        let cp = quat_cos(hp)
+        let sy = quat_sin(hy)
+        let cy = quat_cos(hy)
+        let sr = quat_sin(hr)
+        let cr = quat_cos(hr)
+        return Quat {
+            x: sr * cp * cy - cr * sp * sy,
+            y: cr * sp * cy + sr * cp * sy,
+            z: cr * cp * sy - sr * sp * cy,
+            w: cr * cp * cy + sr * sp * sy
+        }
+    }
+
+    fun mul(other: Quat) r: Quat {
+        return Quat {
+            x: this.w * other.x + this.x * other.w + this.y * other.z - this.z * other.y,
+            y: this.w * other.y - this.x * other.z + this.y * other.w + this.z * other.x,
+            z: this.w * other.z + this.x * other.y - this.y * other.x + this.z * other.w,
+            w: this.w * other.w - this.x * other.x - this.y * other.y - this.z * other.z
+        }
+    }
+
+    fun conjugate() r: Quat {
+        return Quat { x: -this.x, y: -this.y, z: -this.z, w: this.w }
+    }
+
+    fun normalize() r: Quat {
+        let lenSq = this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w
+        if lenSq < 0.000001 {
+            return Quat.identity()
+        }
+        let inv = 1.0 / quat_sqrt(lenSq)
+        return Quat { x: this.x * inv, y: this.y * inv, z: this.z * inv, w: this.w * inv }
+    }
+
+    fun rotateVec3(v: Vec3) r: Vec3 {
+        // q * v * q^-1 optimized
+        let qx = this.x
+        let qy = this.y
+        let qz = this.z
+        let qw = this.w
+        let tx = 2.0 * (qy * v.z - qz * v.y)
+        let ty = 2.0 * (qz * v.x - qx * v.z)
+        let tz = 2.0 * (qx * v.y - qy * v.x)
+        return Vec3 {
+            x: v.x + qw * tx + (qy * tz - qz * ty),
+            y: v.y + qw * ty + (qz * tx - qx * tz),
+            z: v.z + qw * tz + (qx * ty - qy * tx)
+        }
+    }
+
+    fun slerp(other: Quat, t: Float) r: Quat {
+        var dotVal = this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w
+        var ox = other.x
+        var oy = other.y
+        var oz = other.z
+        var ow = other.w
+        // Ensure shortest path
+        if dotVal < 0.0 {
+            ox = -ox
+            oy = -oy
+            oz = -oz
+            ow = -ow
+            dotVal = -dotVal
+        }
+        // If close, use linear interpolation
+        if dotVal > 0.9995 {
+            let rx = this.x + (ox - this.x) * t
+            let ry = this.y + (oy - this.y) * t
+            let rz = this.z + (oz - this.z) * t
+            let rw = this.w + (ow - this.w) * t
+            let len = quat_sqrt(rx * rx + ry * ry + rz * rz + rw * rw)
+            let inv = 1.0 / len
+            return Quat { x: rx * inv, y: ry * inv, z: rz * inv, w: rw * inv }
+        }
+        let theta = quat_acos(dotVal)
+        let sinTheta = quat_sin(theta)
+        let wa = quat_sin((1.0 - t) * theta) / sinTheta
+        let wb = quat_sin(t * theta) / sinTheta
+        return Quat {
+            x: this.x * wa + ox * wb,
+            y: this.y * wa + oy * wb,
+            z: this.z * wa + oz * wb,
+            w: this.w * wa + ow * wb
+        }
+    }
+
+    fun toMat4() r: Mat4 {
+        let xx = this.x * this.x
+        let yy = this.y * this.y
+        let zz = this.z * this.z
+        let xy = this.x * this.y
+        let xz = this.x * this.z
+        let yz = this.y * this.z
+        let wx = this.w * this.x
+        let wy = this.w * this.y
+        let wz = this.w * this.z
+
+        var result = Mat4.identity()
+        result.set(0, 0, 1.0 - 2.0 * (yy + zz))
+        result.set(0, 1, 2.0 * (xy - wz))
+        result.set(0, 2, 2.0 * (xz + wy))
+        result.set(1, 0, 2.0 * (xy + wz))
+        result.set(1, 1, 1.0 - 2.0 * (xx + zz))
+        result.set(1, 2, 2.0 * (yz - wx))
+        result.set(2, 0, 2.0 * (xz - wy))
+        result.set(2, 1, 2.0 * (yz + wx))
+        result.set(2, 2, 1.0 - 2.0 * (xx + yy))
+        return result
+    }
+
+    fun toEuler() r: Vec3 {
+        // Returns (pitch, yaw, roll)
+        let sinrCosp = 2.0 * (this.w * this.x + this.y * this.z)
+        let cosrCosp = 1.0 - 2.0 * (this.x * this.x + this.y * this.y)
+        let roll = quat_atan2(sinrCosp, cosrCosp)
+
+        let sinp = 2.0 * (this.w * this.y - this.z * this.x)
+        var pitch = 0.0
+        if sinp >= 1.0 {
+            pitch = 1.57079632679489661923
+        } else {
+            if sinp <= -1.0 {
+                pitch = -1.57079632679489661923
+            } else {
+                pitch = quat_asin(sinp)
+            }
+        }
+
+        let sinyCosp = 2.0 * (this.w * this.z + this.x * this.y)
+        let cosyCosp = 1.0 - 2.0 * (this.y * this.y + this.z * this.z)
+        let yaw = quat_atan2(sinyCosp, cosyCosp)
+
+        return Vec3 { x: pitch, y: yaw, z: roll }
+    }
+}
+
+class Vec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+}
+
+class Mat4 {
+    var m: Array<Float>
+
+    static fun identity() r: Mat4 {
+        var data = Array<Float>()
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(0.0)
+        data.push(1.0)
+        return Mat4 { m: data }
+    }
+
+    fun get(row: Int, col: Int) r: Float {
+        return this.m.get(col * 4 + row)
+    }
+
+    fun set(row: Int, col: Int, value: Float) {
+        this.m.set(col * 4 + row, value)
+    }
+}
+
+fun quat_sqrt(value: Float) r: Float {
+    if value <= 0.0 { return 0.0 }
+    var guess = value
+    for i in 0..24 {
+        guess = 0.5 * (guess + value / guess)
+    }
+    return guess
+}
+
+fun quat_sin(radians: Float) r: Float {
+    let pi = 3.14159265358979323846
+    let tau = 6.28318530717958647692
+    var angle = radians
+    while angle > pi { angle = angle - tau }
+    while angle < -pi { angle = angle + tau }
+    let x2 = angle * angle
+    let x3 = angle * x2
+    let x5 = x3 * x2
+    let x7 = x5 * x2
+    let x9 = x7 * x2
+    return angle - (x3 / 6.0) + (x5 / 120.0) - (x7 / 5040.0) + (x9 / 362880.0)
+}
+
+fun quat_cos(radians: Float) r: Float {
+    let pi = 3.14159265358979323846
+    let tau = 6.28318530717958647692
+    var angle = radians
+    while angle > pi { angle = angle - tau }
+    while angle < -pi { angle = angle + tau }
+    let x2 = angle * angle
+    let x4 = x2 * x2
+    let x6 = x4 * x2
+    let x8 = x4 * x4
+    return 1.0 - (x2 / 2.0) + (x4 / 24.0) - (x6 / 720.0) + (x8 / 40320.0)
+}
+
+fun quat_acos(x: Float) r: Float {
+    let pi_half = 1.57079632679489661923
+    return pi_half - quat_asin(x)
+}
+
+fun quat_asin(x: Float) r: Float {
+    if x >= 1.0 { return 1.57079632679489661923 }
+    if x <= -1.0 { return -1.57079632679489661923 }
+    return quat_atan(x / quat_sqrt(1.0 - x * x))
+}
+
+fun quat_atan(x: Float) r: Float {
+    let pi_half = 1.57079632679489661923
+    if x > 1.0 { return pi_half - quat_atan(1.0 / x) }
+    if x < -1.0 { return -pi_half - quat_atan(1.0 / x) }
+    let x2 = x * x
+    var term = x
+    var result = x
+    for n in 1..13 {
+        term = -term * x2
+        let denom = 2 * n + 1
+        result = result + term / denom.toFloat()
+    }
+    return result
+}
+
+fun quat_atan2(y: Float, x: Float) r: Float {
+    let pi = 3.14159265358979323846
+    if x > 0.0 { return quat_atan(y / x) }
+    if x < 0.0 and y >= 0.0 { return quat_atan(y / x) + pi }
+    if x < 0.0 and y < 0.0 { return quat_atan(y / x) - pi }
+    let pi_half = 1.57079632679489661923
+    if y > 0.0 { return pi_half }
+    if y < 0.0 { return -pi_half }
+    return 0.0
+}
